@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>AED救命RPG - スマホ対応版</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+/* 共通スタイル */
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;font-family:'MS Gothic',monospace;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:100vh}
+#game{width:960px;height:720px;background:#000;border:8px solid #444;position:relative}
+#map{position:absolute;left:20px;top:20px;width:544px;height:544px;border:4px solid #fff;background:#0a310a;display:grid;grid-template-columns:repeat(17,32px);grid-template-rows:repeat(17,32px)}
+.tile{width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.dq-window{background:#0842a0;border:4px solid #fff;color:#fff;padding:16px;font-size:18px;line-height:1.6}
+#status{position:absolute;right:20px;top:20px;width:340px}
+.hp-bar{background:#000;height:16px;margin-top:4px;position:relative}
+.hp-fill{background:#0f0;height:100%;transition:width .3s}
+#message{position:absolute;left:20px;bottom:20px;width:920px;height:120px}
+.dq-menu{background:#000;border:3px solid #fff;color:#fff;padding:8px}
+.dq-menu-item{padding:8px 16px;cursor:pointer;font-size:18px}
+.dq-menu-item:hover{background:#3B82F6;} /* 🌟 改善: ホバー時の色を明るく */
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center}
+.modal.show{display:flex}
+.battle-screen{width:100%;height:100%;background:linear-gradient(135deg,#1a0000 0,#000 50%,#001a1a 100%);position:relative}
+.monster{position:absolute;top:80px;left:50%;transform:translateX(-50%);text-align:center;animation:monsterFloat 2s ease-in-out infinite}
+@keyframes monsterFloat{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-10px)}}
+.monster-icon{font-size:120px;margin-bottom:20px;filter:drop-shadow(0 0 20px rgba(255,255,255,.3))}
+.monster-name{font-size:28px;color:#fff;text-shadow:3px 3px 0 #000,0 0 10px rgba(255,255,255,.5)}
+.battle-log{position:absolute;left:20px;bottom:180px;width:920px;height:180px;overflow:auto}
+.battle-commands{position:absolute;left:20px;bottom:20px;width:300px}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+.blink{animation:blink 1s infinite}
+button{background:linear-gradient(135deg,#0842a0 0,#063a8f 100%);color:#fff;border:2px solid #fff;padding:10px 20px;font-size:18px;cursor:pointer;font-family:'MS Gothic',monospace;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:all .2s} /* 🌟 改善: ボタンの境界線と影を調整 */
+button:hover{background:linear-gradient(135deg,#0a5ac0 0,#0842a0 100%);transform:translateY(-2px);box-shadow:0 6px 12px rgba(0,0,0,.4)}
+button:active{transform:translateY(0);box-shadow:0 2px 4px rgba(0,0,0,.3)}
+#mobile-controls{display:none}
+
+/* スマホ対応 */
+@media screen and (max-width: 960px) {
+body{overflow-y:auto;align-items:flex-start}
+#game{width:100%;height:auto;min-height:100vh;border:none;padding-bottom:80px}
+#main-screen{display:flex;flex-direction:column;align-items:center}
+#map{position:static;width:90vw;height:90vw;max-width:500px;max-height:500px;margin:10px auto;grid-template-columns:repeat(17,minmax(0,1fr));grid-template-rows:repeat(17,minmax(0,1fr));border:3px solid #fff}
+.tile{font-size:4.5vw}
+#status{position:static;width:90%;max-width:500px;margin:10px auto;order:3}
+#message{position:static;width:90%;max-width:500px;margin:10px auto;height:auto;min-height:80px;max-height: 20vh;order:4;overflow-y:auto} /* 🌟 改善: メッセージウィンドウの高さ調整 */
+#message>div:last-child{font-size:10px}
+.modal{position:fixed;z-index:1000}
+.dq-window{padding:15px;font-size:16px;max-width:90vw;max-height:80vh;overflow-y:auto}
+.dq-menu{max-width:90vw}
+.dq-menu-item{font-size:16px;padding:10px}
+button{padding:10px 15px;font-size:16px}
+#mobile-controls{display:flex!important;position:fixed;bottom:0;left:0;width:100%;background:rgba(0,0,0,0.9);padding:8px;justify-content:space-around;z-index:500;border-top:2px solid #fff}
+.mobile-btn{background:#0842a0;color:#fff;border:2px solid #fff;padding:12px;font-size:18px;cursor:pointer;font-family:'MS Gothic',monospace;border-radius:5px;min-width:50px}
+.monster-icon{font-size:80px!important}
+.monster-name{font-size:20px!important}
+.battle-log{font-size:14px;height:auto!important;max-height: 40vh!important;bottom:100px!important;width:calc(100% - 20px)!important;left:10px!important} /* 🌟 改善: バトルログの高さ調整 */
+.battle-commands{
+    width:calc(100% - 20px)!important;
+    left:10px!important;
+    font-size:14px;
+    display: flex; /* 🌟 改善: コマンドレイアウト調整 */
+    flex-direction: column;
+    gap: 5px;
+}
+.battle-commands button{
+    margin-bottom: 0px!important;
+}
+}
+</style>
+</head>
+<body>
+<div id="game">
+<div id="main-screen">
+<div id="map"></div>
+<div id="status" class="dq-window">
+<div>ゆうしゃ <span id="level">Lv1</span></div>
+<div style="margin-top:8px">HP <span id="hp">100</span>/<span id="maxhp">100</span></div>
+<div class="hp-bar"><div class="hp-fill" id="hp-bar" style="width:100%"></div></div>
+<div style="margin-top:8px">G <span id="gold">100</span></div>
+<div>けいけんち <span id="exp">0</span>/<span id="expneed">50</span></div>
+<div style="margin-top:8px">AED <span id="aed">0</span>/7</div>
+<div>きゅうめい <span id="saved">0</span>/4</div>
+</div>
+<div id="message" class="dq-window">
+<div id="message-text"></div>
+<div style="position:absolute;bottom:16px;right:16px;font-size:14px">矢印キー/WASD:いどう Enter/Space:メニュー</div>
+</div>
+</div>
+
+<div id="battle-screen" class="modal">
+<div class="battle-screen">
+    <div id="player-battle-status" class="dq-window" style="position:absolute; top:10px; left:10px; width:200px; padding:8px; font-size:16px;">
+        ゆうしゃ HP <span id="battle-hp-current">100</span>/<span id="battle-hp-max">100</span>
+        <div class="hp-bar" style="height:12px; margin-top:2px;"><div class="hp-fill" id="battle-hp-bar" style="width:100%"></div></div>
+    </div>
+    <div class="monster">
+<div class="monster-icon" id="monster-icon">🟢</div>
+<div class="monster-name" id="monster-name">スライム</div>
+</div>
+<div class="battle-log dq-window" id="battle-log"></div>
+<div class="battle-commands dq-menu">
+    <button onclick="battleAction('attack')" style="width:100%; margin-bottom:10px; padding:15px 20px; font-size:20px;">▶ たたかう</button>
+    <div class="dq-menu" style="border:none; padding:0;">
+        <div class="dq-menu-item" onclick="battleAction('spell')">▶ かいふく (<span id="spell-count">3</span>)</div>
+        <div class="dq-menu-item" onclick="battleAction('special')">▶ ひっさつわざ (<span id="special-count">1</span>)</div>
+    </div>
+    </div>
+</div>
+</div>
+
+<div id="quiz-screen" class="modal">
+<div class="dq-window" style="width:700px;padding:40px">
+<div style="font-size:24px;margin-bottom:20px" id="quiz-title">きゅうめい ちしき クイズ</div>
+<div style="font-size:20px;margin-bottom:30px;line-height:1.6" id="quiz-question"></div>
+<div style="display:flex;gap:20px;justify-content:center;flex-wrap:wrap" id="quiz-buttons"></div>
+<div style="margin-top:20px;font-size:14px;color:#aaa" id="quiz-hint"></div>
+</div>
+</div>
+
+<div id="rescue-quiz-screen" class="modal">
+<div class="dq-window" style="width:700px;padding:40px">
+<div style="font-size:24px;margin-bottom:20px">きゅうめい クイズ</div>
+<div style="font-size:20px;margin-bottom:30px;line-height:1.6" id="rescue-question"></div>
+<div style="display:flex;flex-direction:column;gap:10px" id="rescue-buttons"></div>
+<div style="margin-top:20px;font-size:14px;color:#aaa" id="rescue-hint"></div>
+</div>
+</div>
+
+<div id="inn-screen" class="modal">
+<div class="dq-window" style="width:500px;padding:40px;text-align:center">
+<div style="font-size:24px;margin-bottom:20px" id="inn-title">ゆきのやど</div>
+<div style="font-size:20px;margin-bottom:30px;line-height:1.6" id="inn-message"></div>
+<div style="display:flex;gap:20px;justify-content:center;flex-wrap:wrap">
+<button onclick="handleInnAction(true)" style="padding:15px 30px;font-size:20px">▶ はい (15G)</button>
+<button onclick="handleInnAction(false)" style="padding:15px 30px;font-size:20px">▶ いいえ</button>
+</div>
+</div>
+</div>
+
+<div id="menu-screen" class="modal">
+<div class="dq-menu" style="width:400px">
+<div class="dq-menu-item" onclick="showStatus()">▶ つよさ</div>
+<div class="dq-menu-item" onclick="showEquipment()">▶ そうび</div>
+<div class="dq-menu-item" onclick="showInventory()">▶ どうぐ</div>
+<div class="dq-menu-item" onclick="showParty()">▶ なかま</div>
+<div class="dq-menu-item" onclick="showMap()">▶ ちず</div>
+<div class="dq-menu-item" onclick="closeMenu()">▶ とじる</div>
+</div>
+</div>
+
+<div id="status-detail" class="modal">
+<div class="dq-window" style="width:500px;padding:30px">
+<div style="font-size:24px;margin-bottom:20px">つよさ</div>
+<div id="status-detail-content" style="font-size:18px;line-height:1.8"></div>
+<button onclick="closeStatusDetail()" style="margin-top:20px">もどる</button>
+</div>
+</div>
+
+<div id="shop-screen" class="modal">
+<div class="dq-window" style="width:600px;padding:30px;max-height:600px;overflow:auto">
+<div style="font-size:24px;margin-bottom:20px">どうぐや</div>
+<div style="margin-bottom:15px">しょじきん: <span id="shop-gold">100</span>G</div>
+<div id="shop-items" style="font-size:16px"></div>
+<button onclick="closeShop()" style="margin-top:20px">でる</button>
+</div>
+</div>
+
+<div id="ending-screen" class="modal">
+<div class="dq-window" style="width:700px;padding:50px;text-align:center">
+<div style="font-size:60px;margin-bottom:30px" id="ending-emoji">👑</div>
+<div style="font-size:32px;margin-bottom:20px" id="ending-title">かんぜん しょうり</div>
+<div style="font-size:20px;margin-bottom:40px;white-space:pre-wrap" id="ending-desc"></div>
+<div id="ending-stats" style="font-size:18px;margin-bottom:30px;line-height:1.8"></div>
+<button onclick="location.reload()" style="padding:15px 40px;font-size:24px">もういちど あそぶ</button>
+</div>
+</div>
+
+<div id="map-screen" class="modal">
+<div class="dq-window" style="width:800px;padding:30px;max-height:600px;overflow:auto">
+<div style="font-size:24px;margin-bottom:20px">ぜんたい マップ</div>
+<div id="full-map" style="background:#000;padding:10px;border:2px solid #fff;overflow:auto;max-height:450px"></div>
+<button onclick="closeMap()" style="margin-top:20px">もどる</button>
+</div>
+</div>
+</div>
+
+<div id="mobile-controls">
+<button class="mobile-btn" onclick="mov(0,-1)">👆</button>
+<button class="mobile-btn" onclick="mov(0,1)">👇</button>
+<button class="mobile-btn" onclick="mov(-1,0)">👈</button>
+<button class="mobile-btn" onclick="mov(1,0)">👉</button>
+<button class="mobile-btn" onclick="openMenuFromMobile()">📋</button>
+</div>
+
+<script>
+function openMenuFromMobile(){if(G.bat||G.isEventActive)return;document.getElementById('menu-screen').classList.add('show');G.isEventActive=true}
+
+const G={pX:30,pY:25,hp:100,mhp:100,lv:1,exp:0,gld:100,aed:new Set(),seal:new Set(['スティールシティ びょういん','キャノピーピーク','ロイヤルキャピタル','けんじゃの とう','マーロックの しんりょうじょ','キャラバンサライ','アトラス はいきょ']),sav:0,def:0,know:0,sk:{sp:3,sp2:1},msk:{sp:3,sp2:1},eq:{w:null,a:null},inv:[],pty:[],cu:0,dk:0,bat:0,mon:null,bld:null,vic:null,mw:60,mh:45,vw:17,vh:17,isEventActive:false,usedQ:new Set(),usedRQ:new Set(),atkBoost:0};
+const RESPAWN_X=30,RESPAWN_Y=25;
+
+const MD=[];
+for(let y=0;y<G.mh;y++){
+MD[y]=[];
+for(let x=0;x<G.mw;x++){
+if(y<8)MD[y][x]=5;
+else if(y<28)MD[y][x]=0;
+else if(y<45)MD[y][x]=4;
+if(x>=40&&y>=10&&y<35)MD[y][x]=1;
+if(x<10&&y>5&&y<40)MD[y][x]=1}}
+
+const B=[
+{x:20,y:1,n:'まおうの しろ',a:0,e:'🏰',c:'#7f1d1d',t:'castle'},
+{x:25,y:20,n:'どうぐや',a:0,e:'🏪',c:'#059669',t:'shop'},
+{x:20,y:10,n:'AEDくんれんじょ',a:0,e:'📚',c:'#2563eb',t:'training'},
+{x:30,y:22,n:'ゆきのやど',a:0,e:'🏨',c:'#6b7280',t:'inn'},
+{x:8,y:8,n:'スティールシティ びょういん',a:1,e:'🏥',c:'#dc2626',t:'aed'},
+{x:45,y:5,n:'キャノピーピーク',a:1,e:'⛺',c:'#d97706',t:'aed'},
+{x:10,y:25,n:'けんじゃの とう',a:1,e:'🗼',c:'#7c3aed',t:'aed'},
+{x:20,y:35,n:'ロイヤルキャピタル',a:1,e:'👑',c:'#9333ea',t:'aed'},
+{x:48,y:20,n:'マーロックの しんりょうじょ',a:1,e:'🏥',c:'#16a34a',t:'aed'},
+{x:15,y:40,n:'キャラバンサライ',a:1,e:'🕌',c:'#ca8a04',t:'aed'},
+{x:40,y:30,n:'アトラス はいきょ',a:1,e:'⛩️',c:'#78716c',t:'aed'}
+];
+
+const V=[
+{x:12,y:15,n:'せんし アレン',s:0,r:'warrior'},
+{x:50,y:10,n:'そうりょ セラ',s:0,r:'priest'},
+{x:35,y:42,n:'まほうつかい リン',s:0,r:'mage'},
+{x:5,y:30,n:'とうぞく カイ',s:0,r:'thief'}
+];
+
+const MT={st:[{n:'こスライム',h:15,a:3,x:5,e:'🟢',g:10},{n:'おばけミミズ',h:12,a:2,x:4,e:'🪱',g:8},{n:'こガエル',h:18,a:4,x:6,e:'🐸',g:12}],wt:[{n:'みずスライム',h:30,a:8,x:8,e:'💧',g:15},{n:'あおざかな',h:40,a:10,x:10,e:'🐟',g:20},{n:'おおがに',h:50,a:12,x:12,e:'🦀',g:25}],gr:[{n:'スライム',h:50,a:10,x:10,e:'🟢',g:20},{n:'ゴブリン',h:80,a:15,x:15,e:'👺',g:35},{n:'やせいオオカミ',h:100,a:20,x:20,e:'🐺',g:50},{n:'きゅうけつコウモリ',h:70,a:18,x:18,e:'🦇',g:40}],fo:[{n:'オークせんし',h:180,a:35,x:30,e:'👹',g:80},{n:'トロールキング',h:220,a:45,x:40,e:'👿',g:120},{n:'どくキノコ',h:150,a:32,x:28,e:'🍄',g:70}],mt:[{n:'いわガーゴイル',h:200,a:40,x:35,e:'🗿',g:100},{n:'レッドドラゴン',h:280,a:55,x:50,e:'🐉',g:150},{n:'ストーンゴーレム',h:250,a:48,x:42,e:'🪨',g:130}],ds:[{n:'デスナイト',h:200,a:38,x:32,e:'💀',g:90},{n:'デスサソリ',h:180,a:42,x:35,e:'🦂',g:85},{n:'マミー',h:230,a:45,x:38,e:'🧟',g:110},{n:'サンドクロウラー',h:260,a:50,x:42,e:'🐛',g:125}],ra:[{n:'メタルスライム',h:20,a:5,x:200,e:'✨',g:50,r:1},{n:'ゴールデンスライム',h:30,a:8,x:50,e:'💰',g:500,r:1},{n:'プラチナキング',h:50,a:10,x:500,e:'👑',g:1000,r:1}]};
+
+const SI=[
+{n:'やくそう',p:50,t:'item',ef:'heal',v:50},
+{n:'こうきゅうやく',p:150,t:'item',ef:'heal',v:100},
+{n:'せかいじゅのは',p:500,t:'item',ef:'heal',v:999},
+{n:'どくけしそう',p:80,t:'item',ef:'antidote'},
+{n:'こんぼう',p:100,t:'weapon',at:8},
+{n:'どうのけん',p:200,t:'weapon',at:12},
+{n:'てつのけん',p:300,t:'weapon',at:15},
+{n:'はがねのけん',p:500,t:'weapon',at:25},
+{n:'ほのおのつるぎ',p:800,t:'weapon',at:35},
+{n:'かわのよろい',p:250,t:'armor',df:10},
+{n:'てつのよろい',p:500,t:'armor',df:20},
+{n:'はがねのよろい',p:800,t:'armor',df:30},
+{n:'みかわしのマント',p:600,t:'armor',df:18},
+{n:'ちからのゆびわ',p:400,t:'item',ef:'atkup'}
+];
+
+const AQ=[
+{q:'AEDの でんきショックは<br/>しんぞうが かんぜんに<br/>とまっているとき つかいますか？',as:['はい','いいえ'],co:1,h:'しんしつさいどうの ときに つかいます'},
+{q:'AEDの パッドは<br/>どこに はりますか？',as:['みぎむね と ひだりわき','りょうほうの うで','おなか と せなか'],co:0,h:'しんぞうを はさむように'},
+{q:'からだが ぬれていたら？',as:['そのまま','ふいてから','タオルで くるむ'],co:1,h:'みずけを ふきとる'},
+{q:'AEDは だれが つかえる？',as:['だれでも','いりょうかんけいしゃのみ','せいじんのみ'],co:0,h:'だれでも つかえます'},
+{q:'きょうこつあっぱくの ふかさは？',as:['やく5センチ','やく10センチ','できるだけ ふかく'],co:0,h:'むねが やく5センチ しずむ ていど'},
+{q:'きょうこつあっぱくの テンポは？',as:['1ぷん かん に 60～80かい','1ぷん かん に 100～120かい','1ぷん かん に 150かい'],co:1,h:'すこし はやい テンポで'},
+{q:'AEDの おんせいメッセージが<br/>ながれたら？',as:['すぐに とめる','したがう','むし する'],co:1,h:'AEDの しじに したがう'},
+{q:'こどもに AEDを つかえる？',as:['つかえる','つかえない','8さい いじょう'],co:0,h:'こどもにも つかえます'},
+{q:'きんぞくに ふれていたら？',as:['そのまま','はなれてから','ビニールで おおう'],co:1,h:'きんぞくから はなす'},
+{q:'パッドを はる いちは<br/>どちらでも よい？',as:['はい','いいえ'],co:0,h:'ずが えがいて あります'},
+{q:'AEDが とどくまで<br/>なにを する？',as:['まつ','きょうこつあっぱく','じんこうこきゅう'],co:1,h:'すぐに きょうこつあっぱく'},
+{q:'きょうこつあっぱくは<br/>いつまで つづける？',as:['つかれたら やめる','きゅうきゅうたいが くるまで','5ふん かん'],co:1,h:'たすけが くるまで つづける'},
+{q:'ペースメーカーが<br/>うめこまれていたら？',as:['AEDは つかえない','ふくらみを さけて パッドを はる','いりょうかんけいしゃを よぶ'],co:1,h:'ふくらみを さけて はる'},
+{q:'むねに たくさん けが はえていたら？',as:['そのまま','そる','ぬらす'],co:1,h:'パッドが みっちゃく するように'},
+{q:'AEDを つかったあとは？',as:['パッドを はがす','そのまま','AEDを もちかえる'],co:1,h:'きゅうきゅうたいが くるまで つけたまま'}
+];
+
+const RQ=[
+{q:'たおれている ひとを みつけた！<br/>AEDを つかう じょうけんは？',as:['いしきが ない・こきゅうが ない','いしきが ある','けがを している'],co:0,h:'いしきと こきゅうを かくにん'},
+{q:'まず なにを しますか？',as:['AEDを さがす','こえを かけて いしきかくにん','きょうこつあっぱく'],co:1,h:'こえかけ かたたたき'},
+{q:'いしきが ない！つぎは？',as:['こきゅうかくにん','すぐAED','ようすみ'],co:0,h:'こきゅうを かくにん'},
+{q:'こきゅうが ない！',as:['119ばん と きょうこつあっぱく','ようすみ','かぞくれんらく'],co:0,h:'119ばん と きょうこつあっぱく'},
+{q:'だれかが きたら？',as:['119ばんと AED','みてもらう','かわる'],co:0,h:'やくわりぶんたん'},
+{q:'こきゅうが もどったら？',as:['かいふくたいい','あおむけ','びょういんへ はこぶ'],co:0,h:'きどうかくほの ため よこむきに'},
+{q:'きょうこつあっぱくの ばしょは？',as:['むねの まんなか','ひだりむね','みぎむね'],co:0,h:'むねの ちゅうおう'},
+{q:'AEDが ついたら？',as:['でんげんを いれる','パッドを はる','ショックボタンを おす'],co:0,h:'まず でんげんを いれる'},
+{q:'ショックが ひつようと<br/>はんだん されたら？',as:['すぐに ボタンを おす','はなれてから おす','あつまって おす'],co:1,h:'たおれた ひとから はなれる'},
+{q:'ショックの あとは？',as:['ようすを みる','すぐに きょうこつあっぱく','パッドを はがす'],co:1,h:'すぐに きょうこつあっぱく さいかい'},
+{q:'こどもに AEDを つかうとき<br/>ちゅうい することは？',as:['こども ようの パッドを つかう','おとな ようで だいじょうぶ','ちからを よわく する'],co:0,h:'こども ようが のぞましい'},
+{q:'きょうこつあっぱく 30かい と<br/>じんこうこきゅう なんかい？',as:['1かい','2かい','3かい'],co:1,h:'30:2の ひりつ'},
+{q:'AEDの パッドを はる まえに<br/>なにを する？',as:['ふくを ぬがせる','みずを かける','タオルで ふく'],co:0,h:'むねを しっかり だす'}
+];
+
+function getCol(x,y){const b=B.find(b=>b.x===x&&b.y===y);if(b)return b.c;const t=MD[y][x];return{0:'#22c55e',1:'#166534',4:'#fbbf24',5:'#60a5fa'}[t]||'#22c55e'}
+function rMap(){const m=document.getElementById('map');m.innerHTML='';const sx=Math.max(0,Math.min(G.pX-8,G.mw-G.vw)),sy=Math.max(0,Math.min(G.pY-8,G.mh-G.vh));for(let vy=0;vy<G.vh;vy++)for(let vx=0;vx<G.vw;vx++){const x=sx+vx,y=sy+vy,t=document.createElement('div');t.className='tile';if(x<G.mw&&y<G.mh){t.style.background=getCol(x,y);const ip=G.pX===x&&G.pY===y,b=B.find(b=>b.x===x&&b.y===y),v=V.find(v=>v.x===x&&v.y===y&&!v.s),ha=b?.a&&!G.aed.has(b.n);if(ip)t.textContent='🤴';else if(v)t.innerHTML='<span class="blink">🆘</span>';else if(ha)t.innerHTML='<span class="blink">❤️</span>';else if(b)t.textContent=b.e}else t.style.background='#000';m.appendChild(t)}}
+function uStat(){document.getElementById('level').textContent=`Lv${G.lv}`;document.getElementById('hp').textContent=G.hp;document.getElementById('maxhp').textContent=G.mhp;document.getElementById('exp').textContent=G.exp;document.getElementById('expneed').textContent=G.lv*50;document.getElementById('gold').textContent=G.gld;document.getElementById('aed').textContent=G.aed.size;document.getElementById('saved').textContent=G.sav;document.getElementById('hp-bar').style.width=`${G.hp/G.mhp*100}%`;
+    // 🌟 改善: 戦闘画面のHP表示更新
+    if(document.getElementById('battle-screen').classList.contains('show')){
+        document.getElementById('battle-hp-current').textContent = G.hp;
+        document.getElementById('battle-hp-max').textContent = G.mhp;
+        document.getElementById('battle-hp-bar').style.width=`${G.hp/G.mhp*100}%`;
+    }
+    // 🌟 改善ここまで
+}
+function sMsg(m){document.getElementById('message-text').innerHTML=m}
+
+function mov(dx,dy){
+if(G.bat||G.isEventActive)return;
+const nx=Math.max(0,Math.min(G.mw-1,G.pX+dx)),ny=Math.max(0,Math.min(G.mh-1,G.pY+dy));
+const b=B.find(b=>b.x===nx&&b.y===ny);
+const v=V.find(v=>v.x===nx&&v.y===ny&&!v.s);
+if(b||v){
+if(b){
+if(b.t==='castle'){
+if(!G.cu){sMsg('まおうの しろは **ふういんされてしまった**...<br/>すべての AEDの ちからを とりもどすのじゃ！');return}
+encDK();return}
+if(b.t==='shop'){opShop();return}
+if(b.t==='training'){sTrQ();return}
+if(b.t==='inn'){opInn(b.n);return}
+if(b.a&&!G.aed.has(b.n)){
+G.bld=b;G.isEventActive=true;
+const isSealed=G.seal.has(b.n);
+let msg=`**${b.n}**で AEDを はっけん！`;
+if(isSealed)msg=`**${b.n}**で AEDを はっけん！しかし...<br/>まおうの のろいで **AEDの ちしきが うばわれている！**<br/>**きゅうめい ちしき クイズに せいかいして<br/>この AEDの ちからを とりもどそう！**`;
+else msg+='<br/>きゅうめい ちしき クイズに せいかいして AEDを てにいれよう！';
+sMsg(msg);return}}
+if(v&&G.aed.size>0){G.vic=v;sRQ();return}
+if(b&&G.aed.has(b.n)){sMsg(`${b.n}は ちからを とりもどしている`);return}}
+G.pX=nx;G.pY=ny;
+if(!b&&!v&&Math.random()<.15){encMon();return}
+sMsg('あるいている...');rMap()}
+
+function encMon(){const d=Math.sqrt(Math.pow(G.pX-18,2)+Math.pow(G.pY-22,2));let ms=[];if(d<5)ms=MT.st;else if(d<10)ms=G.pY<10?MT.wt:[{n:'スライム',h:30,a:6,x:8,e:'🟢',g:15}];else if(d<15)ms=G.pY<10?MT.wt:MT.gr;else if(d<25)ms=G.pY<10?MT.wt:G.pX>=40?MT.fo:G.pY>=28?MT.ds:MT.gr;else ms=G.pX>=40?MT.fo:Math.abs(G.pY-18)+Math.abs(G.pX-27)<9?MT.mt:G.pY>=28?MT.ds:MT.gr;let mt;if(d>=10&&Math.random()<.05)mt=MT.ra[~~(Math.random()*MT.ra.length)];else mt=ms[~~(Math.random()*ms.length)];const lb=d<10?G.lv*2:G.lv*10;G.mon={...mt,ch:mt.h+lb,mh:mt.h+lb};G.bat=1;document.getElementById('monster-icon').textContent=G.mon.e;document.getElementById('monster-name').textContent=G.mon.n;let bm=`${G.mon.e} ${G.mon.n}が あらわれた！`;if(G.mon.r)bm+='<div style="color:#ffd700">レアモンスターだ！</div>';document.getElementById('battle-log').innerHTML=`<div>${bm}</div>`;
+    // 🌟 改善: 戦闘開始時にHP表示を初期化
+    document.getElementById('battle-hp-current').textContent = G.hp;
+    document.getElementById('battle-hp-max').textContent = G.mhp;
+    document.getElementById('battle-hp-bar').style.width=`${G.hp/G.mhp*100}%`;
+    // 🌟 改善ここまで
+    document.getElementById('battle-screen').classList.add('show')}
+
+function encDK(){G.mon={n:'まおう',h:800,a:60,x:300,e:'👿',g:2000,ch:800,mh:800,boss:1};G.bat=1;document.getElementById('monster-icon').textContent=G.mon.e;document.getElementById('monster-name').textContent=G.mon.n;document.getElementById('battle-log').innerHTML=`<div>まおうが あらわれた！</div><div>「AEDの ちからで たちむかうか...」</div>`;
+    // 🌟 改善: 戦闘開始時にHP表示を初期化
+    document.getElementById('battle-hp-current').textContent = G.hp;
+    document.getElementById('battle-hp-max').textContent = G.mhp;
+    document.getElementById('battle-hp-bar').style.width=`${G.hp/G.mhp*100}%`;
+    // 🌟 改善ここまで
+    document.getElementById('battle-screen').classList.add('show')}
+
+function battleAction(ac){
+if(!G.bat||!G.mon||G.mon.ch<=0)return;
+const log=document.getElementById('battle-log');
+let dmg=0;
+if(ac==='attack'){
+const wb=G.eq.w?.at||0;
+dmg=10+G.lv*3+wb+~~(Math.random()*8);
+if(G.atkBoost>0){dmg=~~(dmg*1.5);log.innerHTML+='<div style="color:#ff0">⚡ こうげきりょく アップ ちゅう！</div>';G.atkBoost--}
+G.mon.ch=Math.max(0,G.mon.ch-dmg);
+log.innerHTML+=`<div style="color:#ff0">⚔️ ${dmg}の ダメージ！</div>`}
+else if(ac==='spell'&&G.sk.sp>0){
+G.sk.sp--;const hl=40;G.hp=Math.min(G.mhp,G.hp+hl);
+log.innerHTML+=`<div style="color:#0f0">✨ かいふくの じゅもん！<br/>HPが ${hl} かいふくした！</div>`;
+uStat();uBCmd();log.scrollTop=log.scrollHeight;return}
+else if(ac==='special'&&G.sk.sp2>0){
+G.sk.sp2--;const wb=G.eq.w?.at||0;
+dmg=50+G.lv*8+wb;
+G.mon.ch=Math.max(0,G.mon.ch-dmg);
+log.innerHTML+=`<div style="color:#f0f">⚡ かいしんの いちげき！<br/>${dmg}の ダメージ！</div>`;
+uBCmd()}
+else{log.innerHTML+='<div>つかえない！</div>';log.scrollTop=log.scrollHeight;return}
+if(G.mon.ch<=0){hVic();return}
+if(G.pty.length>0){
+G.pty.forEach(ally=>{
+if(Math.random()<0.3){
+if(ally.r==='warrior'){
+if(Math.random()<0.5){
+const aDmg=15+G.lv*2;G.mon.ch=Math.max(0,G.mon.ch-aDmg);
+log.innerHTML+=`<div style="color:#ffd700">⚔️ ${ally.n}の こうげき！<br/>${aDmg}の ダメージ！</div>`}
+else{
+log.innerHTML+=`<div style="color:#ffd700">🛡️ ${ally.n}が みを ていして まもった！</div>`;
+const shield=~~(G.mon.a*0.5);G.hp=Math.min(G.mhp,G.hp+shield);uStat()}}
+else if(ally.r==='priest'){
+if(Math.random()<0.6){
+const aHeal=25;G.hp=Math.min(G.mhp,G.hp+aHeal);
+log.innerHTML+=`<div style="color:#7ff">💖 ${ally.n}が かいふくしてくれた！<br/>HPが ${aHeal} かいふくした！</div>`;uStat()}
+else{
+G.sk.sp=Math.min(G.msk.sp,G.sk.sp+1);
+log.innerHTML+=`<div style="color:#7ff">✨ ${ally.n}が きょうかしてくれた！<br/>かいふく かいすうが もどった！</div>`;uBCmd()}}
+else if(ally.r==='mage'){
+if(Math.random()<0.5){
+const mDmg=20+G.lv*3;G.mon.ch=Math.max(0,G.mon.ch-mDmg);
+log.innerHTML+=`<div style="color:#ff69b4">💥 ${ally.n}の こうげき まほう！<br/>${mDmg}の ダメージ！</div>`}
+else{
+G.atkBoost=2;
+log.innerHTML+=`<div style="color:#ff69b4">✨ ${ally.n}が まほうで きょうか！<br/>つぎの こうげきりょくが アップ！</div>`}}
+else if(ally.r==='thief'){
+if(Math.random()<0.6){
+G.inv.push({n:'やくそう',t:'item',ef:'heal',v:50});
+log.innerHTML+=`<div style="color:#90ee90">💰 ${ally.n}が やくそうを ぬすんだ！</div>`}
+else{
+const tDmg=12+G.lv*2;G.mon.ch=Math.max(0,G.mon.ch-tDmg);
+log.innerHTML+=`<div style="color:#90ee90">🗡️ ${ally.n}の こうげき！<br/>${tDmg}の ダメージ！</div>`}}}})}
+if(G.mon.ch<=0){hVic();return}
+const ab=G.eq.a?.df||0,md=Math.max(1,G.mon.a-ab);G.hp=Math.max(0,G.hp-md);
+log.innerHTML+=`<div style="color:#f00">💥 ${G.mon.n}の こうげき！<br/>${md}の ダメージを うけた！</div>`;
+uStat();log.scrollTop=log.scrollHeight;
+if(G.hp<=0){G.bat=0;G.mon=null;log.innerHTML+='<div>あなたは しんでしまった...<br/>しゅとに もどされた</div>';
+setTimeout(()=>{G.hp=G.mhp;G.pX=RESPAWN_X;G.pY=RESPAWN_Y;G.sk.sp=G.msk.sp;G.sk.sp2=G.msk.sp2;G.atkBoost=0;uStat();rMap();document.getElementById('battle-screen').classList.remove('show')},3000)}}
+
+function uBCmd(){document.getElementById('spell-count').textContent=G.sk.sp;document.getElementById('special-count').textContent=G.sk.sp2}
+
+function hVic(){const log=document.getElementById('battle-log');G.def++;G.gld+=G.mon.g;G.exp+=G.mon.x;if(G.mon.boss){log.innerHTML+='<div>まおうを たおした！</div><div>へいわが もどった！</div>';G.dk=1;setTimeout(()=>{if(G.sav>=4)sEnd();else{G.bat=0;document.getElementById('battle-screen').classList.remove('show')}},3000)}else{log.innerHTML+=`<div>${G.mon.n}を たおした！</div><div>けいけんち ${G.mon.x}を かくとく</div><div>${G.mon.g}ゴールドを てにいれた</div>`;const en=G.lv*50;if(G.exp>=en){G.lv++;G.exp=0;G.mhp+=10;G.hp=G.mhp;G.msk.sp=Math.min(10,G.msk.sp+1);G.msk.sp2=Math.min(5,G.msk.sp2+1);G.sk.sp=G.msk.sp;G.sk.sp2=G.msk.sp2;log.innerHTML+='<div style="color:#0f0;font-size:20px">🎉 レベルが あがった！</div><div>レベル '+G.lv+' に なった！</div><div>かいふくと ひっさつわざが つよくなった！</div>'}uStat();uBCmd();setTimeout(()=>{G.bat=0;G.atkBoost=0;document.getElementById('battle-screen').classList.remove('show')},3000)}log.scrollTop=log.scrollHeight}
+
+function opInn(innName){
+G.isEventActive=true;const price=15;
+document.getElementById('inn-title').textContent=innName;
+document.getElementById('inn-screen').classList.add('show');
+if(G.hp===G.mhp&&G.sk.sp===G.msk.sp&&G.sk.sp2===G.msk.sp2){
+document.getElementById('inn-message').innerHTML='おや、もう おからだは かいふくしていますね。<br/>ごゆっくり！';
+document.querySelector('#inn-screen button:first-child').style.display='none';
+document.querySelector('#inn-screen button:last-child').textContent='とじる'}
+else{
+document.getElementById('inn-message').innerHTML=`おひとばん ${price}G ですが、ごりようされますか？`;
+document.querySelector('#inn-screen button:first-child').style.display='inline-block';
+document.querySelector('#inn-screen button:last-child').textContent='▶ いいえ'}}
+
+function handleInnAction(accept){
+document.getElementById('inn-screen').classList.remove('show');G.isEventActive=false;const price=15;
+if(accept){
+if(G.gld>=price){
+G.gld-=price;G.hp=G.mhp;G.sk.sp=G.msk.sp;G.sk.sp2=G.msk.sp2;
+sMsg(`「ぐっすり おやすみになられましたね！<br/>HPと まほうを **ぜんかい**しました。」<br/>しょじきんが ${price}G へりました。`);
+uStat();uBCmd()}
+else sMsg(`「あれ？ ${price}G たりませんね...。」`)}
+else sMsg('「そうでしたか。またの ごりようを おまちしています。」');
+rMap()}
+
+function sAQ(){
+G.isEventActive=true;
+let availQ=AQ.filter(q=>!G.usedQ.has(q.q));
+if(availQ.length===0){G.usedQ.clear();availQ=AQ}
+const q=availQ[~~(Math.random()*availQ.length)];
+G.usedQ.add(q.q);
+document.getElementById('quiz-title').textContent='きゅうめい ちしき クイズ';
+document.getElementById('quiz-question').innerHTML=q.q;
+document.getElementById('quiz-hint').textContent=`ヒント: ${q.h}`;
+const bd=document.getElementById('quiz-buttons');bd.innerHTML='';
+q.as.forEach((a,i)=>{
+const b=document.createElement('button');b.textContent=a;b.onclick=()=>aAQ(i===q.co);
+b.style.cssText='background:#0842a0;color:#fff;border:3px solid #fff;padding:20px 40px;font-size:24px;cursor:pointer;font-family:"MS Gothic",monospace';
+bd.appendChild(b)});
+document.getElementById('quiz-screen').classList.add('show');sMsg('')}
+
+function aAQ(cor){
+document.getElementById('quiz-screen').classList.remove('show');G.isEventActive=false;
+if(cor){
+const b=G.bld;
+let msg=`せいかい！<br/>${b.n}で<br/>AEDを はっけん！`;
+if(G.seal.has(b.n)){
+G.seal.delete(b.n);
+msg=`かんぺき！<br/>${b.n}の AEDに かかっていた<br/>まおうの のろい **「ちしきの ぼうきゃく」**が とけた！<br/>AEDの ちからを とりもどした！`}
+G.aed.add(b.n);G.bld=null;
+const hd=Math.min(30,G.mhp-G.hp);G.hp=Math.min(G.mhp,G.hp+30);
+G.sk.sp=G.msk.sp;G.sk.sp2=G.msk.sp2;
+msg+=`<br/>HPが ${hd} かいふくした！<br/>かいふくと ひっさつわざが つかえる！`;
+sMsg(msg);uStat();uBCmd();
+const ac=B.filter(b=>b.a).length;
+if(G.aed.size===ac&&!G.cu){
+G.cu=1;
+if(!G.inv.some(i=>i.n==='でんせつのけん'))G.inv.push({n:'でんせつのけん',t:'weapon',at:60});
+sMsg('すべての AEDの ちからを とりもどした！<br/>まおうの しろが ひらいた！<br/>でんせつのけんを てにいれた！')}
+rMap()}
+else{sMsg('ふせいかい...<br/>もういちど ちょうせんしよう');G.bld=null;rMap()}}
+
+function sRQ(){
+G.isEventActive=true;
+let availQ=RQ.filter(q=>!G.usedRQ.has(q.q));
+if(availQ.length===0){G.usedRQ.clear();availQ=RQ}
+const q=availQ[~~(Math.random()*availQ.length)];
+G.usedRQ.add(q.q);
+document.getElementById('rescue-question').innerHTML=q.q;
+document.getElementById('rescue-hint').textContent=`ヒント: ${q.h}`;
+const bd=document.getElementById('rescue-buttons');bd.innerHTML='';
+q.as.forEach((a,i)=>{
+const b=document.createElement('button');b.textContent=a;b.onclick=()=>aRQ(i===q.co);
+b.style.cssText='background:#0842a0;color:#fff;border:3px solid #fff;padding:15px 30px;font-size:20px;cursor:pointer;font-family:"MS Gothic",monospace';
+bd.appendChild(b)});
+document.getElementById('rescue-quiz-screen').classList.add('show')}
+
+function aRQ(cor){
+document.getElementById('rescue-quiz-screen').classList.remove('show');G.isEventActive=false;
+if(cor){
+const v=G.vic;v.s=1;G.sav++;G.hp=Math.min(G.mhp,G.hp+20);G.pty.push(v);
+if(G.sav>=4&&!G.inv.some(i=>i.n==='でんせつのよろい')){
+G.inv.push({n:'でんせつのよろい',t:'armor',df:60});
+sMsg(`せいかい！<br/>${v.n}を<br/>AEDで すくった！<br/>なかまに くわわった！<br/><br/>ぜんいん すくった！<br/>でんせつのよろいを てにいれた！`)}
+else sMsg(`せいかい！<br/>${v.n}を<br/>AEDで すくった！<br/>なかまに くわわった！`);
+G.vic=null;uStat();
+if(G.sav>=4&&G.dk)sEnd();rMap()}
+else{sMsg('ふせいかい...<br/>きゅうめいの じゅんばんを かくにんしよう');G.vic=null;rMap()}}
+
+function opShop(){
+G.isEventActive=true;document.getElementById('shop-gold').textContent=G.gld;
+const id=document.getElementById('shop-items');id.innerHTML='';
+SI.forEach(it=>{
+const d=document.createElement('div');d.style.padding='10px';d.style.marginBottom='5px';
+d.style.background='#000';d.style.border='2px solid #fff';d.style.cursor='pointer';
+d.onclick=()=>buyIt(it);
+let ds=`${it.n} - ${it.p}G`;
+if(it.t==='weapon')ds+=` (こうげき+${it.at})`;
+if(it.t==='armor')ds+=` (ぼうぎょ+${it.df})`;
+if(it.ef==='heal')ds+=` (HP+${it.v})`;
+d.textContent=ds;id.appendChild(d)});
+document.getElementById('shop-screen').classList.add('show')}
+
+function buyIt(it){
+if(G.gld<it.p){sMsg('ゴールドが たりない！');return}
+G.gld-=it.p;
+if(it.t==='weapon'){G.eq.w=it;sMsg(`${it.n}を そうびした！`)}
+else if(it.t==='armor'){G.eq.a=it;sMsg(`${it.n}を そうびした！`)}
+else if(it.t==='item'){G.inv.push(it);sMsg(`${it.n}を かった！`)}
+uStat();document.getElementById('shop-gold').textContent=G.gld}
+
+function closeShop(){document.getElementById('shop-screen').classList.remove('show');G.isEventActive=false;rMap()}
+function closeMenu(){document.getElementById('menu-screen').classList.remove('show');G.isEventActive=false;rMap()}
+
+function showStatus(){
+G.isEventActive=true;const c=document.getElementById('status-detail-content');
+const at=10+G.lv*3+(G.eq.w?.at||0),df=G.eq.a?.df||0;
+c.innerHTML=`<div>レベル: ${G.lv}</div><div>HP: ${G.hp}/${G.mhp}</div><div>こうげきりょく: ${at}</div><div>ぼうぎょりょく: ${df}</div><div>ゴールド: ${G.gld}</div><div>けいけんち: ${G.exp}/${G.lv*50}</div><div style="margin-top:10px">AEDはっけん: ${G.aed.size}/7</div><div>きゅうめい: ${G.sav}/4</div><div>とうばつすう: ${G.def}</div>`;
+document.getElementById('menu-screen').classList.remove('show');
+document.getElementById('status-detail').classList.add('show')}
+
+function closeStatusDetail(){document.getElementById('status-detail').classList.remove('show');document.getElementById('menu-screen').classList.add('show')}
+
+function showEquipment(){
+const c=document.getElementById('status-detail-content');
+c.innerHTML=`<div style="font-size:24px;margin-bottom:20px">そうび</div><div>ぶき: ${G.eq.w?G.eq.w.n:'なし'}</div><div>よろい: ${G.eq.a?G.eq.a.n:'なし'}</div>`;
+document.getElementById('menu-screen').classList.remove('show');
+document.getElementById('status-detail').classList.add('show')}
+
+function showParty(){
+const c=document.getElementById('status-detail-content');
+if(G.pty.length===0)c.innerHTML='<div style="font-size:24px;margin-bottom:20px">なかま</div><div>なかまは いない</div>';
+else{
+let h='<div style="font-size:24px;margin-bottom:20px">なかま</div>';
+G.pty.forEach(m=>{
+let role='';
+if(m.r==='warrior')role='(こうげき/みがわり)';
+else if(m.r==='priest')role='(かいふく/きょうか)';
+else if(m.r==='mage')role='(まほう/こうげきUP)';
+else if(m.r==='thief')role='(とうぞく/こうげき)';
+h+=`<div style="margin-bottom:10px">${m.n} ${role}</div>`});
+c.innerHTML=h}
+document.getElementById('menu-screen').classList.remove('show');
+document.getElementById('status-detail').classList.add('show')}
+
+function showInventory(){
+const c=document.getElementById('status-detail-content');
+if(G.inv.length===0)c.innerHTML='<div style="font-size:24px;margin-bottom:20px">どうぐ</div><div>どうぐは ない</div>';
+else{
+let h='<div style="font-size:24px;margin-bottom:20px">どうぐ</div>';
+G.inv.forEach((it,i)=>{
+h+=`<div style="padding:8px;margin-bottom:4px;background:#000;border:2px solid #fff;cursor:pointer" onclick="useIt(${i})">${it.n}`;
+if(it.t==='weapon')h+=` (こうげき+${it.at})`;
+if(it.t==='armor')h+=` (ぼうぎょ+${it.df})`;
+if(it.ef==='heal')h+=` (HP+${it.v})`;
+h+='</div>'});
+c.innerHTML=h}
+document.getElementById('menu-screen').classList.remove('show');
+document.getElementById('status-detail').classList.add('show')}
+
+function useIt(i){
+const it=G.inv[i];if(!it)return;
+if(it.ef==='heal'){
+G.hp=Math.min(G.mhp,G.hp+it.v);
+sMsg(`${it.n}を つかった！<br/>HPが ${it.v} かいふくした！`);
+G.inv.splice(i,1);uStat();showInventory()}
+else if(it.t==='weapon'){G.eq.w=it;sMsg(`${it.n}を そうびした！`);G.inv.splice(i,1);showInventory()}
+else if(it.t==='armor'){G.eq.a=it;sMsg(`${it.n}を そうびした！`);G.inv.splice(i,1);showInventory()}}
+
+function showMap(){
+G.isEventActive=true;const fm=document.getElementById('full-map');fm.innerHTML='';
+fm.style.display='grid';fm.style.gridTemplateColumns=`repeat(${G.mw},12px)`;
+fm.style.gridTemplateRows=`repeat(${G.mh},12px)`;
+for(let y=0;y<G.mh;y++)for(let x=0;x<G.mw;x++){
+const t=document.createElement('div');t.style.width='12px';t.style.height='12px';
+t.style.background=getCol(x,y);t.style.display='flex';
+t.style.alignItems='center';t.style.justifyContent='center';t.style.fontSize='10px';
+const ip=G.pX===x&&G.pY===y,b=B.find(b=>b.x===x&&b.y===y),v=V.find(v=>v.x===x&&v.y===y&&!v.s);
+if(ip)t.textContent='🤴';else if(v)t.textContent='🆘';else if(b)t.textContent=b.e;
+fm.appendChild(t)}
+document.getElementById('menu-screen').classList.remove('show');
+document.getElementById('map-screen').classList.add('show')}
+
+function closeMap(){document.getElementById('map-screen').classList.remove('show');document.getElementById('menu-screen').classList.add('show')}
+
+function sTrQ(){
+G.isEventActive=true;
+let availQ=AQ.filter(q=>!G.usedQ.has(q.q));
+if(availQ.length===0){G.usedQ.clear();availQ=AQ}
+const q=availQ[~~(Math.random()*availQ.length)];
+G.usedQ.add(q.q);
+document.getElementById('quiz-title').textContent='きゅうめい くんれん クイズ';
+document.getElementById('quiz-question').innerHTML=q.q;
+document.getElementById('quiz-hint').textContent=`ヒント: ${q.h}`;
+const bd=document.getElementById('quiz-buttons');bd.innerHTML='';
+q.as.forEach((a,i)=>{
+const b=document.createElement('button');b.textContent=a;b.onclick=()=>aTrQ(i===q.co);
+b.style.cssText='background:#0842a0;color:#fff;border:3px solid #fff;padding:20px 40px;font-size:24px;cursor:pointer;font-family:"MS Gothic",monospace';
+bd.appendChild(b)});
+document.getElementById('quiz-screen').classList.add('show')}
+
+function aTrQ(cor){
+document.getElementById('quiz-screen').classList.remove('show');G.isEventActive=false;
+if(cor){G.know++;sMsg(`せいかい！<br/>きゅうめいの ちしきが ふかまった！<br/>(${G.know}/3)`)}
+else sMsg('ふせいかい...<br/>もういちど ちょうせんしよう')}
+
+function sEnd(){
+const e=document.getElementById('ending-screen');
+if(G.dk&&G.sav>=4){
+document.getElementById('ending-emoji').textContent='👑';
+document.getElementById('ending-title').textContent='かんぜん しょうり';
+document.getElementById('ending-desc').textContent='まおうを たおし\nすべての いのちを すくった！'}
+else if(G.dk){
+document.getElementById('ending-emoji').textContent='⭐';
+document.getElementById('ending-title').textContent='しょうり';
+document.getElementById('ending-desc').textContent='まおうを たおした！'}
+document.getElementById('ending-stats').innerHTML=`レベル: ${G.lv}<br/>AEDはっけん: ${G.aed.size}/7<br/>きゅうめい: ${G.sav}/4<br/>とうばつすう: ${G.def}<br/>ゴールド: ${G.gld}G`;
+e.classList.add('show')}
+
+function startGameEvent(){
+G.isEventActive=true;
+sMsg("「おお、ゆうしゃよ！<br/>まおうによって、このせかいじゅうの **AEDに かかる ちしき**が うばわれてしまったのじゃ...」");
+setTimeout(()=>{
+sMsg("「その AEDの ちからを とりもどすには、きゅうめいに かんする **つよい ちしき**が ひつようじゃ。」")},3000);
+setTimeout(()=>{
+sMsg("「そなたには、**すべての AEDの ちからを とりもどし**、その ちからで **まおうを たおして** くるのじゃ！<br/>ゆけ！ ゆうしゃよ！")},6000);
+setTimeout(()=>{
+sMsg("たたかいの たびが いま はじまる！");G.isEventActive=false;rMap()},9000)}
+
+document.addEventListener('keydown',e=>{
+const isMoveKey=['ArrowUp','w','W','ArrowDown','s','S','ArrowLeft','a','A','ArrowRight','d','D'].includes(e.key);
+const isConfirmKey=e.key==='Enter'||e.key===' ';
+if(G.bat)return;
+if(G.isEventActive&&(isConfirmKey||isMoveKey)){
+if(document.getElementById('inn-screen').classList.contains('show'))return;
+if(G.bld){sAQ();e.preventDefault();return}
+if(document.getElementById('message-text').textContent){
+document.getElementById('message-text').innerHTML='あるいている...';
+G.isEventActive=false;e.preventDefault();rMap();return}}
+if(document.getElementById('menu-screen').classList.contains('show')||document.getElementById('status-detail').classList.contains('show')||document.getElementById('shop-screen').classList.contains('show')||document.getElementById('quiz-screen').classList.contains('show')||document.getElementById('rescue-quiz-screen').classList.contains('show')||document.getElementById('map-screen').classList.contains('show')||document.getElementById('inn-screen').classList.contains('show')){
+if(e.key==='Escape'){
+document.getElementById('menu-screen').classList.remove('show');
+document.getElementById('status-detail').classList.remove('show');
+document.getElementById('shop-screen').classList.remove('show');
+document.getElementById('quiz-screen').classList.remove('show');
+document.getElementById('rescue-quiz-screen').classList.remove('show');
+document.getElementById('map-screen').classList.remove('show');
+document.getElementById('inn-screen').classList.remove('show');
+G.isEventActive=false;rMap()}
+return}
+const mv={ArrowUp:[0,-1],w:[0,-1],W:[0,-1],ArrowDown:[0,1],s:[0,1],S:[0,1],ArrowLeft:[-1,0],a:[-1,0],A:[-1,0],ArrowRight:[1,0],d:[1,0],D:[1,0]};
+if(mv[e.key]){mov(...mv[e.key]);e.preventDefault()}
+else if(isConfirmKey){document.getElementById('menu-screen').classList.add('show');G.isEventActive=true;e.preventDefault()}});
+
+setTimeout(()=>{
+try{
+rMap();
+uStat();
+startGameEvent();
+}catch(err){
+console.error('Init error:',err);
+document.getElementById('message-text').innerHTML='ゲームを よみこんでいます...';
+setTimeout(()=>{rMap();uStat();startGameEvent()},500);
+}
+},100);
+</script>
+</body>
+</html>
